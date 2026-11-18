@@ -45,6 +45,7 @@
             <label for="password">Kata sandi</label>
             <input class="input" type="password" id="password" autocomplete="current-password" required />
           </div>
+          <p class="login-info hidden" id="loginInfo"></p>
           <p class="err hidden" id="loginErr"></p>
           <button class="btn btn-primary" type="submit" style="width:100%;margin-top:12px" id="btnLogin">Masuk</button>
         </form>
@@ -62,7 +63,7 @@
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap">
           <button class="btn btn-ghost btn-sm" id="btnRefresh">↻ Muat ulang</button>
-          <button class="btn btn-primary btn-sm" id="btnExport">⬇ Ekspor CSV</button>
+          <button class="btn btn-primary btn-sm" id="btnExport">⬇ Ekspor Excel</button>
         </div>
       </div>
 
@@ -103,6 +104,17 @@
   </main>
 
   <div class="modal hidden" id="modal"><div class="modal-box" id="modalBox"></div></div>
+  <div class="modal hidden" id="idleModal" role="alertdialog" aria-modal="true" aria-labelledby="idleJudul">
+    <div class="modal-box" style="width:min(420px,100%);text-align:center">
+      <div style="font-size:2.6rem">⏳</div>
+      <h2 id="idleJudul" style="font-family:var(--display);font-weight:600;margin:6px 0">Masih di sini?</h2>
+      <p style="color:var(--ink-2);margin:0 0 20px">Karena tidak ada aktivitas, Anda akan keluar otomatis dalam <b id="idleSisa">60</b> detik.</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="btnKeluarSekarang">Keluar sekarang</button>
+        <button class="btn btn-primary" id="btnTetapMasuk">Tetap masuk</button>
+      </div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
   <footer><div class="container">TumbuhKembang · Panel Admin</div></footer>
 
@@ -110,6 +122,7 @@
   <script src="js/config.js"></script>
   <script src="js/data.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/xlsx.js"></script>
   <script src="js/admin.js"></script>
 </body>
 </html>

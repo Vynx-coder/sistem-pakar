@@ -19,11 +19,85 @@ function toast(msg) {
 const tglID = (s) => new Date(s).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const usia = (b) => { const t = Math.floor(b / 12), m = b % 12; return (t ? t + " th " : "") + (m ? m + " bln" : t ? "" : "0 bln"); };
 
+/* ---------- Keamanan sesi: logout otomatis saat tidak aktif ---------- */
+const BATAS_DIAM_MS = 15 * 60 * 1000;    // keluar otomatis setelah 15 menit tanpa aktivitas
+const PERINGATAN_MS = 60 * 1000;         // hitung mundur peringatan 60 detik sebelum keluar
+const KUNCI_AKTIF = "sp_admin_aktif";    // waktu aktivitas terakhir (hilang saat tab ditutup)
+const KUNCI_IDLE = "sp_admin_idle";      // penanda untuk menampilkan pesan di halaman login
+let terakhirAktif = Date.now(), penjagaSesi = null, peringatanTampil = false;
+
+const simpanSS = (k, v) => { try { v === null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} };
+const bacaSS = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+
+function catatAktivitas() { if (!peringatanTampil) terakhirAktif = Date.now(); }
+["pointerdown", "keydown", "wheel", "touchstart", "mousemove", "scroll"].forEach((ev) =>
+  document.addEventListener(ev, catatAktivitas, { passive: true, capture: true }));
+
+function sesiKedaluwarsa() {
+  const t = Number(bacaSS(KUNCI_AKTIF) || 0);
+  return t > 0 && Date.now() - t >= BATAS_DIAM_MS;
+}
+function mulaiPenjagaSesi() {
+  terakhirAktif = Date.now(); peringatanTampil = false;
+  simpanSS(KUNCI_AKTIF, String(terakhirAktif));
+  clearInterval(penjagaSesi);
+  penjagaSesi = setInterval(periksaSesi, 1000);
+}
+function hentikanPenjagaSesi() {
+  clearInterval(penjagaSesi); penjagaSesi = null;
+  sembunyikanPeringatan();
+}
+function periksaSesi() {
+  const diam = Date.now() - terakhirAktif;
+  if (diam >= BATAS_DIAM_MS) return logoutOtomatis();
+  simpanSS(KUNCI_AKTIF, String(terakhirAktif));
+  const sisa = BATAS_DIAM_MS - diam;
+  if (sisa <= PERINGATAN_MS) tampilkanPeringatan(Math.ceil(sisa / 1000));
+}
+// Tab yang kembali aktif / dipulihkan dari cache: cek waktu nyata (timer di tab latar bisa tertunda)
+document.addEventListener("visibilitychange", () => { if (penjagaSesi && !document.hidden) periksaSesi(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted && penjagaSesi) periksaSesi(); });
+
+function tampilkanPeringatan(detik) {
+  if (!peringatanTampil) { peringatanTampil = true; $("#idleModal").classList.remove("hidden"); $("#btnTetapMasuk").focus(); }
+  $("#idleSisa").textContent = detik;
+}
+function sembunyikanPeringatan() { peringatanTampil = false; $("#idleModal").classList.add("hidden"); }
+$("#btnTetapMasuk").addEventListener("click", () => {
+  sembunyikanPeringatan();
+  terakhirAktif = Date.now();
+  simpanSS(KUNCI_AKTIF, String(terakhirAktif));
+});
+$("#btnKeluarSekarang").addEventListener("click", () => keluarManual());
+
+async function keluarManual() {
+  hentikanPenjagaSesi(); simpanSS(KUNCI_AKTIF, null); simpanSS(KUNCI_IDLE, null);
+  await DB.logout();
+  location.reload();
+}
+async function logoutOtomatis() {
+  hentikanPenjagaSesi(); simpanSS(KUNCI_AKTIF, null); simpanSS(KUNCI_IDLE, "1");
+  await DB.logout("local");
+  location.reload();
+}
+function tampilkanInfoLogin() {
+  const pesan = bacaSS(KUNCI_IDLE) ? "Sesi berakhir karena tidak ada aktivitas. Silakan masuk kembali." : "";
+  simpanSS(KUNCI_IDLE, null);
+  const el = $("#loginInfo");
+  el.textContent = pesan;
+  el.classList.toggle("hidden", !pesan);
+}
+
 /* ---------- Auth ---------- */
 async function init() {
   const user = await DB.sesi();
+  if (user && sesiKedaluwarsa()) return logoutOtomatis();
   if (user) bukaDashboard(user);
-  else { $("#viewLogin").classList.remove("hidden"); $("#viewDash").classList.add("hidden"); $("#btnLogout").classList.add("hidden"); }
+  else {
+    hentikanPenjagaSesi();
+    $("#viewLogin").classList.remove("hidden"); $("#viewDash").classList.add("hidden"); $("#btnLogout").classList.add("hidden");
+    tampilkanInfoLogin();
+  }
 }
 
 $("#formLogin").addEventListener("submit", async (e) => {
@@ -34,16 +108,18 @@ $("#formLogin").addEventListener("submit", async (e) => {
   btn.disabled = false; btn.textContent = "Masuk";
   if (!r.ok) { err.textContent = r.error; err.classList.remove("hidden"); return; }
   err.classList.add("hidden");
+  simpanSS(KUNCI_AKTIF, null);
   init();
 });
 
-$("#btnLogout").addEventListener("click", async () => { await DB.logout(); location.reload(); });
+$("#btnLogout").addEventListener("click", keluarManual);
 
 async function bukaDashboard(user) {
   $("#viewLogin").classList.add("hidden");
   $("#viewDash").classList.remove("hidden");
   $("#btnLogout").classList.remove("hidden");
   $("#adminEmail").textContent = "Masuk sebagai " + (user.email || "admin");
+  mulaiPenjagaSesi();
   $("#fDiag").innerHTML = `<option value="">Semua diagnosa</option>` + GANGGUAN.map((g) => `<option value="${g.kode}">${g.nama}</option>`).join("") + `<option value="-">Belum dapat dihitung</option>`;
   await muat();
 }
@@ -186,25 +262,88 @@ function tutupModal() { $("#modal").classList.add("hidden"); document.body.style
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.closest("#closeModal")) tutupModal(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutupModal(); });
 
-/* ---------- Ekspor CSV ---------- */
+/* ---------- Ekspor Excel (.xlsx) ---------- */
+const WARNA_JAWABAN = { 0.4: "D5F0EC", 0.6: "FFF1C2", 0.8: "FFD9CC", 1: "F8C9CB" };
+const pucat = (hex, a = 0.78) => {
+  const h = String(hex).replace("#", "");
+  return [0, 2, 4].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - a) + 255 * a).toString(16).padStart(2, "0")).join("").toUpperCase();
+};
+const tglLokal = (s) => { const [y, m, d] = String(s || "").split("-").map(Number); return y ? new Date(y, m - 1, d) : null; };
+
 $("#btnExport").addEventListener("click", () => {
   const list = terfilter();
   if (!list.length) return toast("Tidak ada data untuk diekspor");
-  const head = ["Tanggal", "Nama Anak", "Jenis Kelamin", "Tanggal Lahir", "Usia (bulan)", "Nama Orang Tua", "Diagnosa", "Belief (%)",
-    ...GANGGUAN.map((g) => g.kode + " " + g.singkat + " (%)"), ...GEJALA.map((g) => g.kode)];
-  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = list.map((r) => [
-    tglID(r.created_at), r.nama_anak, r.jenis_kelamin, r.tanggal_lahir, r.usia_bulan, r.nama_ortu || "", r.diagnosa_nama,
-    Number(r.persentase).toFixed(2),
-    ...GANGGUAN.map((g) => (Number((r.hasil || {})[g.kode] || 0) * 100).toFixed(2)),
-    ...GEJALA.map((g) => (r.jawaban || {})[g.kode] ?? ""),
-  ].map(q).join(";"));
-  const blob = new Blob(["﻿" + [head.map(q).join(";"), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
+
+  const H = { bold: true, color: "FFFFFF", fill: "6D5DFC", h: "center", v: "center", wrap: true, border: true };
+  const dasar = (i, extra = {}) => ({ border: true, v: "center", ...(i % 2 ? { fill: "F8F7FF" } : {}), ...extra });
+  const jumlahGejala = (r) => Object.values(r.jawaban || {}).filter((v) => Number(v) > 0).length;
+  const label = (v) => (PILIHAN_CF.find((p) => p.nilai === Number(v)) || PILIHAN_CF[0]).label;
+
+  // Sheet 1 — ringkasan riwayat
+  const kepala1 = ["No", "Tanggal & Waktu", "Nama Anak", "Jenis Kelamin", "Tanggal Lahir", "Usia", "Usia (bulan)", "Nama Orang Tua",
+    "Jumlah Gejala", "Diagnosa Utama", "Belief Utama", ...GANGGUAN.map((g) => g.singkat)];
+  const baris1 = [kepala1.map((t) => ({ v: t, s: H }))];
+  list.forEach((r, i) => {
+    const ada = !!G[r.diagnosa_kode];     // false = "belum dapat dihitung" (gejala < 3 / K=1)
+    baris1.push([
+      { v: i + 1, s: dasar(i, { h: "center" }) },
+      { v: new Date(r.created_at), s: dasar(i, { numFmt: "dd/mm/yyyy hh:mm", h: "center" }) },
+      { v: r.nama_anak, s: dasar(i, { wrap: true }) },
+      { v: r.jenis_kelamin, s: dasar(i, { h: "center" }) },
+      { v: tglLokal(r.tanggal_lahir), s: dasar(i, { numFmt: "dd/mm/yyyy", h: "center" }) },
+      { v: usia(r.usia_bulan).trim(), s: dasar(i, { h: "center" }) },
+      { v: Number(r.usia_bulan), s: dasar(i, { h: "center" }) },
+      { v: r.nama_ortu || "-", s: dasar(i, { wrap: true }) },
+      { v: jumlahGejala(r), s: dasar(i, { h: "center" }) },
+      ada ? { v: r.diagnosa_nama, s: { border: true, v: "center", bold: true, fill: pucat(G[r.diagnosa_kode].warna) } }
+          : { v: r.diagnosa_nama, s: dasar(i, { color: "8D89AD", italic: true }) },
+      { v: ada ? Number(r.persentase) / 100 : null, s: dasar(i, { numFmt: "0.00%", h: "center", bold: true }) },
+      ...GANGGUAN.map((g) => ({ v: ada ? Number((r.hasil || {})[g.kode] || 0) : null, s: dasar(i, { numFmt: "0.00%", h: "center" }) })),
+    ]);
+  });
+
+  // Sheet 2 — jawaban tiap gejala (kata keyakinan, berwarna)
+  const baris2 = [["No", "Nama Anak", "Tanggal", ...GEJALA.map((g) => g.kode)].map((t) => ({ v: t, s: H }))];
+  list.forEach((r, i) => {
+    baris2.push([
+      { v: i + 1, s: dasar(i, { h: "center" }) },
+      { v: r.nama_anak, s: dasar(i, { wrap: true }) },
+      { v: new Date(r.created_at), s: dasar(i, { numFmt: "dd/mm/yyyy", h: "center" }) },
+      ...GEJALA.map((g) => {
+        const v = Number((r.jawaban || {})[g.kode] || 0);
+        return { v: label(v), s: v > 0
+          ? { border: true, h: "center", v: "center", fill: WARNA_JAWABAN[v], bold: v === 1 }
+          : { border: true, h: "center", v: "center", color: "B4B1CC" } };
+      }),
+    ]);
+  });
+
+  // Sheet 3 — daftar gejala (arti kode E1–E47)
+  const baris3 = [["Kode", "Gejala"].map((t) => ({ v: t, s: H }))].concat(GEJALA.map((g, i) => [
+    { v: g.kode, s: dasar(i, { h: "center", bold: true, color: "6D5DFC" }) },
+    { v: g.teks, s: dasar(i, { wrap: true }) },
+  ]));
+  const tinggi3 = { 0: 24 };
+  GEJALA.forEach((g, i) => { if (g.teks.length > 95) tinggi3[i + 1] = 30; });
+
+  const blob = buatXlsx([
+    { nama: "Riwayat Konsultasi", baris: baris1, tinggi: { 0: 30 }, bekukan: { kolom: 3, baris: 1 }, filter: true,
+      lebar: [5, 18, 28, 14, 13, 11, 9, 26, 10, 38, 11, ...GANGGUAN.map((g) => (g.singkat.length > 6 ? 13 : 9))] },
+    { nama: "Jawaban Gejala", baris: baris2, tinggi: { 0: 24 }, bekukan: { kolom: 2, baris: 1 }, filter: true, muatLebar: false,
+      lebar: [5, 24, 12, ...GEJALA.map(() => 13.5)] },
+    { nama: "Daftar Gejala", baris: baris3, tinggi: tinggi3, bekukan: { baris: 1 }, lebar: [8, 96] },
+  ]);
+
+  const d = new Date();
+  const tgl = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `riwayat-konsultasi-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `riwayat-konsultasi-${tgl}.xlsx`;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(a.href);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  toast(`Excel diunduh (${list.length} data)`);
 });
 
 init();

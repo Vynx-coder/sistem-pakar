@@ -2,8 +2,21 @@
    LAPISAN DATA: Supabase (produksi) atau localStorage (demo)
    ========================================================= */
 const MODE_DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+
+// Sesi login admin hanya disimpan selama tab/browser terbuka (sessionStorage), bukan permanen (localStorage).
+const penyimpanSesi = (() => { try { return window.sessionStorage; } catch { return undefined; } })();
+const kunciSesiSupabase = (k) => /^sb-.+-auth-token/.test(k);
+function hapusSesiLokal() {
+  [penyimpanSesi, (() => { try { return window.localStorage; } catch { return undefined; } })()].forEach((st) => {
+    if (!st) return;
+    try { Object.keys(st).filter(kunciSesiSupabase).forEach((k) => st.removeItem(k)); } catch {}
+  });
+}
+// Bersihkan sesi lama yang dulu tersimpan permanen di localStorage
+if (!MODE_DEMO) { try { Object.keys(localStorage).filter(kunciSesiSupabase).forEach((k) => localStorage.removeItem(k)); } catch {} }
+
 const sb = !MODE_DEMO && window.supabase
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, penyimpanSesi ? { auth: { storage: penyimpanSesi } } : undefined)
   : null;
 
 const DEMO_KEY = "sp_riwayat_demo";
@@ -45,9 +58,11 @@ const DB = {
     return { ok: true };
   },
 
-  async logout() {
+  // scope "local" = hanya sesi di perangkat ini (dipakai untuk logout otomatis); kosong = semua perangkat
+  async logout(scope) {
     if (MODE_DEMO) { sessionStorage.removeItem(DEMO_SESSION); return; }
-    await sb.auth.signOut();
+    try { await sb.auth.signOut(scope ? { scope } : undefined); } catch {}
+    hapusSesiLokal();     // pastikan sesi di browser ini hilang walau koneksi gagal
   },
 
   async sesi() {

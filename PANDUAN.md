@@ -3,7 +3,7 @@
 Sistem pakar deteksi dini gangguan perkembangan anak usia 1–5 tahun, metode **Dempster-Shafer + Certainty Factor**, sesuai Manual Bab 4.
 
 - **Pengguna umum**: tanpa login, cukup isi data singkat anak lalu menjawab 47 pertanyaan.
-- **Admin**: login di `/admin` untuk melihat, mencari, menghapus, dan mengekspor (CSV/Excel) riwayat konsultasi.
+- **Admin**: login di `/admin` untuk melihat, mencari, menghapus, dan mengekspor riwayat konsultasi ke **Excel (.xlsx)**. Sesi admin hanya berlaku selama tab terbuka dan **keluar otomatis setelah 15 menit tanpa aktivitas** (ada peringatan hitung mundur 60 detik).
 - **Teknologi**: HTML + CSS + JavaScript murni (tanpa build), hosting di **Vercel**, database & login admin di **Supabase** (gratis).
 
 > Kenapa butuh Supabase? Vercel hanya menyajikan file statis. Agar riwayat tersimpan permanen dan bisa dilihat admin dari perangkat mana pun, dibutuhkan database. Supabase menyediakan database + login dalam satu tempat, gratis, dan bisa dipanggil langsung dari JavaScript.
@@ -26,7 +26,8 @@ sistem-pakar/
     ├── engine.js     ← mesin inferensi Dempster-Shafer
     ├── db.js         ← simpan/baca data (Supabase atau mode demo)
     ├── app.js        ← logika halaman pengguna
-    └── admin.js      ← logika halaman admin
+    ├── admin.js      ← logika halaman admin (sesi, statistik, tabel, ekspor)
+    └── xlsx.js       ← pembuat file Excel (.xlsx) untuk ekspor admin, tanpa pustaka luar
 ```
 
 ## 1. Coba dulu di komputer (opsional)
@@ -147,5 +148,6 @@ Perbedaan kecil di digit ke-4 (mis. 0,3863 vs 0,3862) terjadi karena manual memb
 
 - Tambahkan halaman **"Tentang"** berisi nama pakar/psikolog validator dan referensi DSM-5-TR (menambah kredibilitas untuk sidang).
 - Tambahkan kolom **persetujuan (consent)** sebelum konsultasi, karena data anak termasuk data pribadi (UU PDP No. 27/2022).
-- Untuk pengujian akurasi skripsi, ekspor CSV dari admin bisa langsung dipakai menghitung akurasi vs diagnosis pakar.
+- Untuk pengujian akurasi skripsi, ekspor Excel dari admin bisa langsung dipakai menghitung akurasi vs diagnosis pakar (sheet "Riwayat Konsultasi" berisi diagnosa dan belief tiap gangguan, sheet "Jawaban Gejala" berisi jawaban E1–E47).
+- Batas waktu logout otomatis admin diubah di bagian atas `js/admin.js` (`BATAS_DIAM_MS`, `PERINGATAN_MS`).
 - Jika ingin tanpa Supabase: alternatifnya **Vercel Serverless Functions + database dari Vercel Marketplace (mis. Neon Postgres)**, tetapi butuh kode backend dan login buatan sendiri, jadi lebih rumit.
