@@ -2,7 +2,7 @@
 
 Sistem pakar deteksi dini gangguan perkembangan anak usia 1–5 tahun, metode **Dempster-Shafer + Certainty Factor**, sesuai Manual Bab 4.
 
-- **Pengguna umum**: tanpa login, cukup isi data singkat anak lalu menjawab 47 pertanyaan.
+- **Pengguna umum**: tanpa login, cukup isi data singkat anak lalu menilai 47 pernyataan gejala.
 - **Admin**: login di `/admin` untuk melihat, mencari, menghapus, dan mengekspor riwayat konsultasi ke **Excel (.xlsx)**. Sesi admin hanya berlaku selama tab terbuka dan **keluar otomatis setelah 15 menit tanpa aktivitas** (ada peringatan hitung mundur 60 detik).
 - **Teknologi**: HTML + CSS + JavaScript murni (tanpa build), hosting di **Vercel**, database & login admin di **Supabase** (gratis).
 
@@ -108,7 +108,7 @@ Pilih **salah satu** cara.
 ## 4. Uji akhir (checklist)
 
 
-1. Buka situs di HP dan laptop → isi data anak → jawab semua pertanyaan → hasil muncul dan ada notifikasi *"Hasil konsultasi tersimpan"*.
+1. Buka situs di HP dan laptop → isi data anak → pilih keyakinan pada semua pernyataan → hasil muncul dan ada notifikasi *"Hasil konsultasi tersimpan"*.
 2. Coba kasus Manual Tabel 4.5 (E1 Yakin, E7 Cukup Yakin, E9 Sangat Yakin, E17 Yakin, E24 Cukup Yakin, E28 Sedikit Yakin, E42 Yakin, lainnya Tidak) → hasil harus **Autism Spectrum Disorder ±54,8%** (manual: 54,82%).
 3. Buka `/admin` → login → riwayat tadi tampil.
 4. Di Supabase **Table Editor → konsultasi** data juga terlihat.

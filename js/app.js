@@ -191,7 +191,7 @@ $("#btnNext").addEventListener("click", () => {
   const belum = KELOMPOK[state.grup].kode.filter((c) => !(c in state.jawaban));
   if (belum.length) {
     const err = $("#quizErr");
-    err.textContent = `Masih ada ${belum.length} pertanyaan yang belum dijawab di bagian ini.`;
+    err.textContent = `Masih ada ${belum.length} pernyataan yang belum dijawab di bagian ini.`;
     err.classList.remove("hidden");
     $(`.q[data-kode="${belum[0]}"]`).scrollIntoView({ behavior: "smooth", block: "center" });
     return;
